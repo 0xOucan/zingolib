@@ -74,6 +74,15 @@ pub enum PcztError {
     UnsupportedBranch(u32),
 }
 
+impl PcztError {
+    pub(crate) fn keeps_proposal_stored(&self) -> bool {
+        matches!(
+            self,
+            Self::SessionPending | Self::ProposalNotSupported | Self::SaplingSpendUnprovable
+        )
+    }
+}
+
 // The PCZT of a Sapling spend carries no proof generation key: the wallet
 // holds only the viewing key, and the nsk half stays on the signer, so the
 // wallet-side Prover cannot prove the spend.

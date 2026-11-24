@@ -520,7 +520,8 @@ impl LightClient {
         result.map_err(LightClientError::from)
     }
 
-    /// - Consumes the stored proposal and releases its pause, on every exit path.
+    /// - Consumes the stored proposal and releases its pause, unless the
+    ///   wallet refuses the build and keeps the proposal stored.
     /// - Builds at the proposal's ordinary expiry, so a signing session
     ///   abandoned before broadcast lapses and releases its inputs.
     pub async fn pczt_from_stored_proposal(
@@ -529,7 +530,12 @@ impl LightClient {
         let mut wallet = self.wallet().write().await;
         let result = wallet.create_pczt_from_stored_proposal();
         drop(wallet);
-        self.release_proposal_pause(true);
+        if !result
+            .as_ref()
+            .is_err_and(crate::wallet::pczt::PcztError::keeps_proposal_stored)
+        {
+            self.release_proposal_pause(true);
+        }
         result.map_err(|failure| SendError::Pczt(failure).into())
     }
 
