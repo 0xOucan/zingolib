@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pending between build and store refuses further `create_pczt` calls and
   ends through `LightWallet::abandon_pczt`, which releases the reserved
   inputs. The signer's account opens as the wallet's account 0 whatever
-  its ZIP 32 account index, which the derivation carries.
+  its ZIP 32 account index, which the derivation carries. A send that spends
+  Sapling notes is refused with `PcztError::SaplingSpendUnprovable` and
+  stays stored, since its proof needs the signer's proof generation key.
 - `LightClient::is_online` reports whether the client's `NetworkAccess`
   holds a live `indexer`, the one posture question.
 - `LightClient::connected_indexer_uri` reports the URI of the indexer the

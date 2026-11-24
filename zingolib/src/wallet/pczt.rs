@@ -37,6 +37,10 @@ pub enum PcztError {
     ProposalNotSupported,
     #[error("A built PCZT already awaits the signer's signatures; finish or abandon it first.")]
     SessionPending,
+    #[error(
+        "The stored proposal spends Sapling notes, whose proofs need the signer's proof generation key."
+    )]
+    SaplingSpendUnprovable,
     #[error("Creating the PCZT failed. {0:?}")]
     Create(
         Box<
@@ -68,6 +72,18 @@ pub enum PcztError {
         "The transaction targets consensus branch {0}, whose Orchard circuit this build cannot prove."
     )]
     UnsupportedBranch(u32),
+}
+
+// The PCZT of a Sapling spend carries no proof generation key: the wallet
+// holds only the viewing key, and the nsk half stays on the signer, so the
+// wallet-side Prover cannot prove the spend.
+fn spends_sapling(proposal: &Proposal<zip317::FeeRule, OutputRef>) -> bool {
+    proposal
+        .steps()
+        .iter()
+        .filter_map(zcash_client_backend::proposal::Step::shielded_inputs)
+        .flat_map(|inputs| inputs.notes().iter())
+        .any(|note| note.note().pool() == zcash_protocol::ShieldedPool::Sapling)
 }
 
 fn orchard_circuit_key<K: 'static>(
@@ -145,7 +161,8 @@ impl LightWallet {
     /// - Refuses while a signature session is pending; finish or abandon
     ///   the pending session first.
     /// - Marks a signature session pending on success.
-    /// - Consumes the stored proposal; every unsupported kind is restored.
+    /// - Consumes the stored proposal; every unsupported kind is restored,
+    ///   as is a send that spends Sapling notes.
     /// - Releases the account's locks and the session mark when the build
     ///   fails, since the transaction that locked them will never exist.
     pub fn create_pczt_from_stored_proposal(&mut self) -> Result<pczt::Pczt, PcztError> {
@@ -154,6 +171,10 @@ impl LightWallet {
         }
         let stored = self.take_proposal().ok_or(PcztError::NoStoredProposal)?;
         match stored {
+            ZingoProposal::Send { ref proposal, .. } if spends_sapling(proposal) => {
+                self.store_proposal(stored);
+                Err(PcztError::SaplingSpendUnprovable)
+            }
             ZingoProposal::Send {
                 proposal,
                 sending_account,
@@ -464,6 +485,39 @@ mod tests {
             .expect("a signer account reports its derivation");
         assert_eq!(derivation.account_index(), signer_index);
         assert_eq!(derivation.seed_fingerprint().to_bytes(), fingerprint);
+    }
+
+    /// A Sapling-funded signer account: the wallet refuses before any PCZT
+    /// reaches the device, since it could not prove the spend afterwards.
+    #[test]
+    fn a_sapling_spend_is_refused_before_the_signer_sees_it() {
+        use zcash_protocol::consensus::ZIP212_GRACE_PERIOD;
+
+        // A Sapling bundle enters a PCZT only once ZIP 212 is enforced, and
+        // the fixture activates Canopy at height 1.
+        const SYNCED_BLOCKS: u32 = 20;
+        const PAST_ZIP212_GRACE: u32 = ZIP212_GRACE_PERIOD + SYNCED_BLOCKS;
+        let mut wallet = SyntheticWalletBuilder::new(seeds::HOSPITAL_MUSEUM_SEED)
+            .tip(PAST_ZIP212_GRACE)
+            .sapling_note(1_000_000)
+            .build();
+        let derivation = wallet_derivation(&wallet);
+        wallet
+            .account_derivations
+            .insert(AccountId::ZERO, derivation);
+
+        stored_send(&mut wallet, 10_000);
+        assert!(matches!(
+            wallet.create_pczt_from_stored_proposal(),
+            Err(PcztError::SaplingSpendUnprovable)
+        ));
+        assert!(wallet.take_proposal().is_some());
+        assert!(
+            wallet
+                .get_locked_outputs(AccountId::ZERO.into())
+                .expect("reading the in-memory locks cannot fail")
+                .is_empty()
+        );
     }
 
     #[test]
