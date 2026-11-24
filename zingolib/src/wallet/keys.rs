@@ -83,20 +83,18 @@ pub enum WalletKind {
 }
 
 impl LightWallet {
-    // One signer account per wallet file, so the first account is the
-    // signer's; a multi-account wallet would report its first account here.
     pub fn kind(&self) -> Result<WalletKind, KeyError> {
         if self.mnemonic_phrase().is_some() {
             return Ok(WalletKind::Mnemonic);
         }
-        let &account_id = self
+        let account_id = zip32::AccountId::ZERO;
+        let kind = match self
             .unified_key_store
-            .keys()
-            .next()
-            .ok_or(KeyError::NoAccountKeys)?;
-        let kind = match self.unified_key_store.get(&account_id) {
-            Some(UnifiedKeyStore::Spend(_)) => WalletKind::SpendingKey,
-            Some(UnifiedKeyStore::View(ufvk)) => {
+            .get(&account_id)
+            .ok_or(KeyError::NoAccountKeys)?
+        {
+            UnifiedKeyStore::Spend(_) => WalletKind::SpendingKey,
+            UnifiedKeyStore::View(ufvk) => {
                 let (transparent, sapling, orchard) = (
                     ufvk.p2pkh().is_some(),
                     ufvk.sapling().is_some(),
@@ -116,7 +114,7 @@ impl LightWallet {
                     }
                 }
             }
-            _ => WalletKind::NoKeys,
+            UnifiedKeyStore::Empty => WalletKind::NoKeys,
         };
         Ok(kind)
     }

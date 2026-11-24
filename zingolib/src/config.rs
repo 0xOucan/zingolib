@@ -177,7 +177,7 @@ pub enum WalletConfig {
         ufvk: String,
         birthday: u32,
         seed_fingerprint: [u8; 32],
-        account_id: u32,
+        account_index: u32,
         wallet_settings: WalletSettings,
     },
     /// Generate a wallet from a unified spending key.
@@ -265,27 +265,23 @@ impl WalletConfig {
                 ufvk,
                 birthday,
                 seed_fingerprint,
-                account_id,
+                account_index,
                 wallet_settings,
             } => {
-                let account_id =
-                    zip32::AccountId::try_from(account_id).map_err(|_| KeyError::InvalidFormat)?;
-                let mut unified_key_store = BTreeMap::new();
-                unified_key_store.insert(
-                    account_id,
-                    UnifiedKeyStore::new_from_ufvk(chain_type, ufvk)?,
-                );
-                let mut account_derivations = BTreeMap::new();
-                account_derivations.insert(
-                    account_id,
-                    zcash_client_backend::data_api::Zip32Derivation::new(
-                        zip32::fingerprint::SeedFingerprint::from_bytes(seed_fingerprint),
-                        account_id,
-                    ),
-                );
+                let account_index = zip32::AccountId::try_from(account_index)
+                    .map_err(|_| KeyError::InvalidFormat)?;
                 Ok(WalletBase {
-                    unified_key_store,
-                    account_derivations,
+                    unified_key_store: BTreeMap::from([(
+                        zip32::AccountId::ZERO,
+                        UnifiedKeyStore::new_from_ufvk(chain_type, ufvk)?,
+                    )]),
+                    account_derivations: BTreeMap::from([(
+                        zip32::AccountId::ZERO,
+                        zcash_client_backend::data_api::Zip32Derivation::new(
+                            zip32::fingerprint::SeedFingerprint::from_bytes(seed_fingerprint),
+                            account_index,
+                        ),
+                    )]),
                     mnemonic: None,
                     birthday: BlockHeight::from_u32(birthday),
                     wallet_settings,

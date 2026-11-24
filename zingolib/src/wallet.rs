@@ -209,19 +209,13 @@ impl LightWallet {
             wallet_settings,
         } = wallet_base;
 
-        // One signer account per wallet file, so the first account is the
-        // wallet's; the first-address derivation below serves it.
-        let &account_id = unified_key_store
-            .keys()
-            .next()
-            .expect("a wallet base always holds at least one account");
         let unified_key = unified_key_store
-            .get(&account_id)
-            .expect("the first account's key exists");
+            .get(&zip32::AccountId::ZERO)
+            .expect("account 0 must exist");
         let mut unified_addresses = BTreeMap::new();
         if let Some(receivers) = unified_key.default_receivers() {
             let unified_address_id = UnifiedAddressId {
-                account_id,
+                account_id: zip32::AccountId::ZERO,
                 address_index: 0,
             };
             let first_unified_address = unified_key
@@ -231,7 +225,7 @@ impl LightWallet {
 
         let mut transparent_addresses = BTreeMap::new();
         let transparent_address_id = TransparentAddressId::new(
-            account_id,
+            zip32::AccountId::ZERO,
             TransparentScope::External,
             NonHardenedChildIndex::ZERO,
         );

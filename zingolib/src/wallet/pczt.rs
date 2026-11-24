@@ -412,6 +412,60 @@ mod tests {
         );
     }
 
+    /// A signer at a nonzero ZIP 32 account index opens as the wallet's
+    /// account 0, the account every send, balance and address call names,
+    /// and keeps the signer's index in its derivation.
+    #[test]
+    fn a_signer_account_index_lives_in_the_derivation() {
+        use crate::config::WalletConfig;
+        use crate::wallet::keys::WalletKind;
+        use zcash_client_backend::data_api::{Account, WalletRead};
+        use zcash_keys::keys::UnifiedSpendingKey;
+
+        const SIGNER_ACCOUNT_INDEX: u32 = 3;
+        let seed_wallet = SyntheticWalletBuilder::new(seeds::HOSPITAL_MUSEUM_SEED).build();
+        let chain_type = seed_wallet.chain_type();
+        let seed = seed_wallet
+            .mnemonic()
+            .expect("a seed-built fixture holds its mnemonic")
+            .to_seed("");
+        let signer_index = AccountId::try_from(SIGNER_ACCOUNT_INDEX)
+            .expect("the index sits below the ZIP 32 hardened bound");
+        let ufvk = UnifiedSpendingKey::from_seed(&chain_type, &seed, signer_index)
+            .expect("the fixture seed derives a spending key")
+            .to_unified_full_viewing_key();
+        let fingerprint = wallet_derivation(&seed_wallet)
+            .seed_fingerprint()
+            .to_bytes();
+
+        let wallet = LightWallet::new(
+            chain_type,
+            WalletConfig::UfvkWithDerivation {
+                ufvk: crate::wallet::keys::unified::encode_ufvk(&ufvk, &chain_type),
+                birthday: u32::from(seed_wallet.birthday()),
+                seed_fingerprint: fingerprint,
+                account_index: SIGNER_ACCOUNT_INDEX,
+                wallet_settings: seed_wallet.wallet_settings.clone(),
+            },
+        )
+        .expect("a valid ufvk opens a wallet");
+
+        assert!(matches!(
+            wallet.kind(),
+            Ok(WalletKind::ExternalSigner { .. })
+        ));
+        let account = wallet
+            .get_account(AccountId::ZERO.into())
+            .expect("reading account zero cannot fail")
+            .expect("the signer account is the wallet's account 0");
+        let derivation = account
+            .source()
+            .key_derivation()
+            .expect("a signer account reports its derivation");
+        assert_eq!(derivation.account_index(), signer_index);
+        assert_eq!(derivation.seed_fingerprint().to_bytes(), fingerprint);
+    }
+
     #[test]
     fn a_pending_session_refuses_until_finished_or_abandoned() {
         let mut wallet = SyntheticWalletBuilder::new(seeds::HOSPITAL_MUSEUM_SEED)

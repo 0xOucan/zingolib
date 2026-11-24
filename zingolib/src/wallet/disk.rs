@@ -13,6 +13,8 @@ use bip0039::Mnemonic;
 use zip32::AccountId;
 use zip32::fingerprint::SeedFingerprint;
 
+use zcash_client_backend::data_api::Zip32Derivation;
+
 use zcash_encoding::{CompactSize, Optional, Vector};
 use zcash_keys::keys::UnifiedSpendingKey;
 use zcash_primitives::transaction::TxId;
@@ -115,6 +117,41 @@ fn read_account_id<R: Read>(reader: &mut R) -> io::Result<zip32::AccountId> {
     })
 }
 
+type AccountDerivations = BTreeMap<AccountId, Zip32Derivation>;
+
+/// - Writes the derivation section to `writer`.
+pub(crate) fn write_account_derivations<W: Write>(
+    writer: &mut W,
+    derivations: &AccountDerivations,
+) -> io::Result<()> {
+    Vector::write(
+        writer,
+        &derivations.iter().collect::<Vec<_>>(),
+        |w, (account_id, derivation)| {
+            w.write_u32::<LittleEndian>(u32::from(**account_id))?;
+            w.write_all(&derivation.seed_fingerprint().to_bytes())?;
+            w.write_u32::<LittleEndian>(u32::from(derivation.account_index()))
+        },
+    )
+}
+
+fn read_account_derivations<R: Read>(reader: &mut R) -> io::Result<AccountDerivations> {
+    Ok(Vector::read(reader, |r| {
+        let account_id = read_account_id(r)?;
+        let mut fingerprint = [0u8; SEED_FINGERPRINT_LEN];
+        r.read_exact(&mut fingerprint)?;
+        let account_index = read_account_id(r)?;
+        Ok((
+            account_id,
+            Zip32Derivation::new(SeedFingerprint::from_bytes(fingerprint), account_index),
+        ))
+    })?
+    .into_iter()
+    .collect())
+}
+
+const SEED_FINGERPRINT_LEN: usize = 32;
+
 /// A wallet file written for one chain, read for another. It travels inside
 /// the `io::Error` the read returns, so a caller can tell this failure apart
 /// without reading the message.
@@ -206,9 +243,10 @@ impl LightWallet {
     ///
     /// Changes in version 46:
     /// A ZIP 32 derivation section appended after the migration section: one
-    /// entry per externally-signable account, holding the account id and the
-    /// 32-byte seed fingerprint its ZIP 32 paths come from. Files up to 45
-    /// read at 46 with no derivations.
+    /// entry per externally-signable account, holding the wallet's account
+    /// id, the 32-byte seed fingerprint and the ZIP 32 account index the
+    /// signer derives its keys at. Files up to 45 read at 46 with no
+    /// derivations.
     ///
     /// Landing in dev ships a format: every layout that has landed in dev
     /// must remain readable, and the wallet writable, forever after.
@@ -304,14 +342,7 @@ impl LightWallet {
         Optional::write(&mut writer, self.migration.as_ref(), |w, migration| {
             crate::wallet::migration::store::write(w, migration)
         })?;
-        Vector::write(
-            &mut writer,
-            &self.account_derivations.iter().collect::<Vec<_>>(),
-            |w, (account_id, derivation)| {
-                w.write_u32::<LittleEndian>(u32::from(**account_id))?;
-                w.write_all(derivation.seed_fingerprint().to_bytes().as_slice())
-            },
-        )
+        write_account_derivations(&mut writer, &self.account_derivations)
     }
 
     /// Deserialize into `reader`
@@ -869,20 +900,7 @@ impl LightWallet {
         };
 
         let account_derivations = if version >= 46 {
-            Vector::read(&mut reader, |r| {
-                let account_id = read_account_id(r)?;
-                let mut fingerprint = [0u8; 32];
-                r.read_exact(&mut fingerprint)?;
-                Ok((
-                    account_id,
-                    zcash_client_backend::data_api::Zip32Derivation::new(
-                        SeedFingerprint::from_bytes(fingerprint),
-                        account_id,
-                    ),
-                ))
-            })?
-            .into_iter()
-            .collect::<BTreeMap<_, _>>()
+            read_account_derivations(&mut reader)?
         } else {
             BTreeMap::new()
         };

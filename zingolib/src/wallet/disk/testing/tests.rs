@@ -1,7 +1,6 @@
 use bip0039::Mnemonic;
-use byteorder::{LittleEndian, WriteBytesExt};
 use secrecy::ExposeSecret;
-use std::io::Write;
+
 use zcash_keys::keys::Era;
 use zcash_protocol::{PoolType, ShieldedPool};
 
@@ -400,10 +399,12 @@ async fn wallet_round_trips_derivation_state_at_current_version() {
     let mut wallet = client.wallet().write().await;
     assert!(wallet.account_derivations.is_empty());
 
+    const SIGNER_ACCOUNT_INDEX: u32 = 3;
     let derivation = Zip32Derivation::new(
         SeedFingerprint::from_seed(&wallet.mnemonic().unwrap().to_seed(""))
             .expect("a 64-byte seed always fingerprints"),
-        zip32::AccountId::ZERO,
+        zip32::AccountId::try_from(SIGNER_ACCOUNT_INDEX)
+            .expect("the index sits below the ZIP 32 hardened bound"),
     );
     wallet
         .account_derivations
@@ -444,7 +445,7 @@ impl CurrentVersionWallet {
     /// expectation. `PriceList` has no `PartialEq`, so the round trip is
     /// checked through the encoding, which is the property under test.
     fn assert_tail_matches(&self, wallet: &crate::wallet::LightWallet, context: &str) {
-        use zcash_encoding::{Optional, Vector};
+        use zcash_encoding::Optional;
 
         let mut recovered_tail = Vec::new();
         wallet.price_list.write(&mut recovered_tail).unwrap();
@@ -454,16 +455,11 @@ impl CurrentVersionWallet {
             crate::wallet::migration::store::write,
         )
         .unwrap();
-        Vector::write(
+        crate::wallet::disk::write_account_derivations(
             &mut recovered_tail,
-            &wallet.account_derivations.iter().collect::<Vec<_>>(),
-            |w, (account_id, derivation)| {
-                w.write_u32::<LittleEndian>(u32::from(**account_id))?;
-                w.write_all(derivation.seed_fingerprint().to_bytes().as_slice())?;
-                Ok(())
-            },
+            &wallet.account_derivations,
         )
-        .unwrap();
+        .expect("writing into a Vec cannot fail");
 
         assert_eq!(
             recovered_tail, self.tail,
@@ -528,16 +524,8 @@ async fn current_version_wallet_bytes() -> CurrentVersionWallet {
         crate::wallet::migration::store::write(w, migration)
     })
     .unwrap();
-    zcash_encoding::Vector::write(
-        &mut tail,
-        &wallet.account_derivations.iter().collect::<Vec<_>>(),
-        |w, (account_id, derivation)| {
-            w.write_u32::<LittleEndian>(u32::from(**account_id))?;
-            w.write_all(derivation.seed_fingerprint().to_bytes().as_slice())?;
-            Ok(())
-        },
-    )
-    .unwrap();
+    crate::wallet::disk::write_account_derivations(&mut tail, &wallet.account_derivations)
+        .expect("writing into a Vec cannot fail");
 
     CurrentVersionWallet {
         chain_type: wallet.chain_type(),

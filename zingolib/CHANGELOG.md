@@ -23,9 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session abandoned before broadcast lapses and frees its inputs. A session
   pending between build and store refuses further `create_pczt` calls and
   ends through `LightWallet::abandon_pczt`, which releases the reserved
-  inputs. A signer must support every pool the transaction uses, Sapling
-  included; the app knows the recipient it chose and should explain a
-  signer's pool limits itself.
+  inputs. The signer's account opens as the wallet's account 0 whatever
+  its ZIP 32 account index, which the derivation carries.
 - `LightClient::is_online` reports whether the client's `NetworkAccess`
   holds a live `indexer`, the one posture question.
 - `LightClient::connected_indexer_uri` reports the URI of the indexer the

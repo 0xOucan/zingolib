@@ -977,7 +977,7 @@ pub fn init_from_ufvk_with_derivation(
     ufvk: String,
     birthday: u32,
     seed_fingerprint: Vec<u8>,
-    account_id: u32,
+    account_index: u32,
     connection: IndexerConnection,
 ) -> Result<String, ZingolibError> {
     init_lightclient(
@@ -992,7 +992,7 @@ pub fn init_from_ufvk_with_derivation(
                 ufvk,
                 birthday,
                 seed_fingerprint,
-                account_id,
+                account_index,
                 wallet_settings: params.wallet_settings.clone(),
             })
         },
@@ -3816,17 +3816,9 @@ pub fn pczt_finish_and_store(pczt: Vec<u8>) -> Result<String, ZingolibError> {
 /// `send` can select them again.
 #[uniffi::export]
 pub fn pczt_abandon() -> Result<String, ZingolibError> {
-    with_wallet_mut(|wallet| {
-        let account = wallet
-            .unified_key_store
-            .keys()
-            .next()
-            .copied()
-            .ok_or(zingolib::wallet::error::KeyError::NoAccountKeys)?;
-        wallet.abandon_pczt(account)
-    })?
-    .map(|released| object! { "released_locks" => released }.pretty(2))
-    .map_err(|e| ZingolibError::read(&e))
+    with_wallet_mut(|wallet| wallet.abandon_pczt(AccountId::ZERO))?
+        .map(|released| object! { "released_locks" => released }.pretty(2))
+        .map_err(|e| ZingolibError::read(&e))
 }
 
 /// Transmits previously calculated transactions, the send half of both
