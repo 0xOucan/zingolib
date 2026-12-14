@@ -136,6 +136,8 @@ pub(crate) mod consealed {
                     NetworkUpgrade::Nu6_2 => activation_heights.nu6_2().map(BlockHeight::from_u32),
                     NetworkUpgrade::Nu6_3 => activation_heights.nu6_3().map(BlockHeight::from_u32),
                     NetworkUpgrade::Nu7 => activation_heights.nu7().map(BlockHeight::from_u32),
+                    // Regtest heights have no NU8 entry yet.
+                    NetworkUpgrade::Nu8 => None,
                 },
             }
         }

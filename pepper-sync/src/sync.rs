@@ -3103,6 +3103,7 @@ mod test {
             nu6_2: activation,
             nu6_3: activation,
             nu7: activation,
+            nu8: None,
         }
     }
 
