@@ -108,14 +108,10 @@ pub(crate) async fn scan_transactions(
             continue;
         };
 
-        let (transaction, block_height) = match client::get_transaction_and_block_height(
-            fetch_request_sender.clone(),
-            consensus_parameters,
-            txid,
-        )
-        .await
+        let raw_transaction = match client::get_raw_transaction(fetch_request_sender.clone(), txid)
+            .await
         {
-            Ok(fetched) => fetched,
+            Ok(raw_transaction) => raw_transaction,
             // the server answered that it does not serve the transaction. a consumer's target may name a txid
             // that never existed, or one a re-org removed, and is dropped rather than failing every scan of its
             // range. a target the sync engine discovered came from the served data, so the same answer is an
@@ -139,6 +135,28 @@ pub(crate) async fn scan_transactions(
                         });
                     }
                 }
+            }
+            Err(e) => {
+                return Err(e.into());
+            }
+        };
+        let (transaction, block_height) = match client::parse_raw_transaction(
+            consensus_parameters,
+            &raw_transaction,
+        ) {
+            Ok(fetched) => fetched,
+            Err(ServerError::InvalidTransaction(err))
+                if client::is_unsupported_future_tx_version(&raw_transaction.data) =>
+            {
+                tracing::warn!(
+                    "skipping unparseable future-version transaction {txid} at block {} ({} bytes): {err}",
+                    raw_transaction.height,
+                    raw_transaction.data.len()
+                );
+                if matches!(scan_target.origin(), ScanTargetOrigin::External) {
+                    dropped_targets.insert(scan_target);
+                }
+                continue;
             }
             Err(e) => {
                 return Err(e.into());
@@ -712,17 +730,20 @@ fn collect_outpoints<A: TransparentAuthorization>(
 #[cfg(test)]
 mod tests {
     use zcash_protocol::consensus::MAIN_NETWORK;
+    use zingo_netutils::lightwallet_protocol as protocol;
 
     use super::*;
 
-    // A fetcher that answers every transaction request with `status`.
-    fn fetcher_answering(status: tonic::Status) -> mpsc::UnboundedSender<FetchRequest> {
+    // A fetcher that answers every transaction request with `reply`.
+    fn fetcher_answering(
+        reply: Result<protocol::RawTransaction, tonic::Status>,
+    ) -> mpsc::UnboundedSender<FetchRequest> {
         let (fetch_request_sender, mut fetch_request_receiver) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             while let Some(fetch_request) = fetch_request_receiver.recv().await {
                 match fetch_request {
                     FetchRequest::Transaction(reply_sender, _) => {
-                        let _ignore_error = reply_sender.send(Err(status.clone()));
+                        let _ignore_error = reply_sender.send(reply.clone());
                     }
                     _ => panic!("unexpected fetch request"),
                 }
@@ -732,15 +753,19 @@ mod tests {
     }
 
     async fn scan(scan_target: ScanTarget) -> Result<ScannedTransactions, ScanError> {
-        scan_against(scan_target, tonic::Status::not_found("no such transaction")).await
+        scan_against(
+            scan_target,
+            Err(tonic::Status::not_found("no such transaction")),
+        )
+        .await
     }
 
     async fn scan_against(
         scan_target: ScanTarget,
-        status: tonic::Status,
+        reply: Result<protocol::RawTransaction, tonic::Status>,
     ) -> Result<ScannedTransactions, ScanError> {
         scan_transactions(
-            fetcher_answering(status),
+            fetcher_answering(reply),
             &MAIN_NETWORK,
             &HashMap::new(),
             BTreeSet::from([scan_target]),
@@ -788,7 +813,7 @@ mod tests {
             ScanTarget::internal(BlockHeight::from_u32(100), TxId::from_bytes([1; 32])),
         ] {
             assert!(matches!(
-                scan_against(scan_target, tonic::Status::unavailable("down")).await,
+                scan_against(scan_target, Err(tonic::Status::unavailable("down"))).await,
                 Err(ScanError::ServerError(ServerError::RequestFailed(status)))
                     if status.code() == tonic::Code::Unavailable
             ));
@@ -803,5 +828,26 @@ mod tests {
 
         assert!(scanned.transactions.is_empty());
         assert!(scanned.dropped_targets.is_empty());
+    }
+
+    /// A v7 transaction, whose format this build does not read, must not stop
+    /// the scan. Corrupt bytes of a version it does read still do.
+    #[tokio::test]
+    async fn a_v7_transaction_is_skipped_and_a_corrupt_v5_is_an_error() {
+        let txid = TxId::from_bytes([7; 32]);
+        let served = |version: u32| protocol::RawTransaction {
+            data: [&(1 << 31 | version).to_le_bytes()[..], &[0xff]].concat(),
+            height: 100,
+        };
+        let target = ScanTarget::internal(BlockHeight::from_u32(100), txid);
+
+        let scanned = scan_against(target, Ok(served(7))).await.unwrap();
+        assert!(scanned.transactions.is_empty());
+        assert!(scanned.dropped_targets.is_empty());
+
+        assert!(matches!(
+            scan_against(target, Ok(served(5))).await,
+            Err(ScanError::ServerError(ServerError::InvalidTransaction(_)))
+        ));
     }
 }
