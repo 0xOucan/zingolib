@@ -24,7 +24,10 @@ These commits do change zingolib and pepper-sync, unlike the
 Limits: the ZIP 219 Sapling rule is not
 included, so a send to a Sapling address is not refused up front. `zingo-cli`
 keeps the older LeekWallet SDK pin, so NU8 over its QR link is not expected to
-work. No NU8 transaction has been signed on a board with this branch yet.
+work. The first NU8 send signed on a board is from the
+testnet build (`leekwallet-nu8`, same signing code), 2026-12-14:
+`91e44bf050e47057c9d4cb70df39ae644acdd05b201c9f0dda4f802a0bb0a604`. Not yet tested on
+mainnet.
 
 Zingo's own move to NU8 is
 [PR #3330](https://github.com/zingolabs/zingolib/pull/3330).
