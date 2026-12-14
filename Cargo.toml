@@ -215,3 +215,20 @@ opt-level = "z"
 # crate.
 [patch.crates-io]
 rustls-platform-verifier = { path = "zingo-netutils/webpki-verifier-shim" }
+# NU8 (0x42e13092): the crates.io releases above with the branch ID and the
+# testnet height 4,726,000 added, from zcashlabs' nu8-branch-id-0.31-pczt. Every
+# crate of that workspace is named, so each type has one source. Remove when
+# crates.io releases know NU8.
+equihash = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+f4jumble = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+pczt = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_address = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_client_backend = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_encoding = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_keys = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_pool_migration = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_primitives = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_proofs = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_protocol = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_transparent = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zip321 = { git = "https://github.com/zcashlabs/librustzcash", rev = "8792341489834a49c693ea8aa3593c284db88342" }

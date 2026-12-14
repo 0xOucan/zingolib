@@ -245,8 +245,11 @@ mod tests {
     use zingo_test_vectors::seeds;
 
     fn stored_send(wallet: &mut LightWallet, amount: u64) {
+        let recipient: zcash_keys::address::Address = external_zcash_address(PoolType::ORCHARD)
+            .convert()
+            .expect("the fixture address is supported");
         let request = TransactionRequest::new(vec![Payment::without_memo(
-            external_zcash_address(PoolType::ORCHARD),
+            recipient.to_zcash_address(&wallet.chain_type()),
             Zatoshis::const_from_u64(amount),
         )])
         .expect("a single payment builds a transaction request");
@@ -333,15 +336,46 @@ mod tests {
     /// lapses instead of holding its inputs forever.
     #[test]
     fn a_software_signer_round_trips_to_a_stored_transaction() {
+        assert_eq!(software_signer_round_trip(funded_wallet(20)), BranchId::Nu7);
+    }
+
+    /// The same round trip on either side of testnet's NU8 activation: a
+    /// signer that gets the branch ID wrong signs a sighash the network
+    /// refuses.
+    #[test]
+    fn testnet_pczts_take_the_nu8_branch_from_its_activation() {
+        use zcash_protocol::consensus::{NetworkUpgrade, Parameters, TEST_NETWORK};
+
+        let activation = u32::from(
+            TEST_NETWORK
+                .activation_height(NetworkUpgrade::Nu8)
+                .expect("testnet schedules NU8"),
+        );
+        for (tip, branch) in [
+            (activation - 2, BranchId::Nu7),
+            (activation - 1, BranchId::Nu8),
+            (activation + 1_000, BranchId::Nu8),
+        ] {
+            let mut wallet = funded_wallet(tip);
+            wallet.chain_type = crate::config::ChainType::Testnet;
+            assert_eq!(software_signer_round_trip(wallet), branch, "tip {tip}");
+        }
+    }
+
+    fn funded_wallet(tip: u32) -> LightWallet {
+        SyntheticWalletBuilder::new(seeds::HOSPITAL_MUSEUM_SEED)
+            .tip(tip)
+            .orchard_note(1_000_000)
+            .ironwood_note(70_000)
+            .build()
+    }
+
+    /// Returns the branch ID the signed transaction commits to.
+    fn software_signer_round_trip(mut wallet: LightWallet) -> BranchId {
         use orchard::keys::SpendAuthorizingKey;
         use zcash_keys::keys::UnifiedSpendingKey;
         use zcash_protocol::consensus::BlockHeight;
 
-        let mut wallet = SyntheticWalletBuilder::new(seeds::HOSPITAL_MUSEUM_SEED)
-            .tip(20)
-            .orchard_note(1_000_000)
-            .ironwood_note(70_000)
-            .build();
         let derivation = wallet_derivation(&wallet);
         wallet
             .account_derivations
@@ -410,6 +444,7 @@ mod tests {
                 ),
             "the transaction must expire within the ordinary window, not the ZIP 203 maximum"
         );
+        stored.transaction().consensus_branch_id()
     }
 
     #[test]
