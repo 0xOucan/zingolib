@@ -1,3 +1,27 @@
+## NU8 on testnet (the `leekwallet-nu8` branch)
+
+`leekwallet-nu8` is `leekwallet-signer`, described below, plus NU8 for testnet.
+It is a test build: testnet only, not audited, not released by Zingo Labs.
+
+- `6223c739a` takes the librustzcash releases from zcashlabs'
+  `nu8-branch-id-0.31-pczt` branch (the NU8 branch ID `0x42e13092`, active on
+  testnet from block 4,726,000). A test signs a PCZT on both sides of the
+  activation with a software signer.
+- `78d9543f6` makes pepper-sync skip v7 transactions, which this build cannot
+  read. Adapted from [PR #3322](https://github.com/zingolabs/zingolib/pull/3322)
+  by @distractedm1nd.
+
+These two commits do change zingolib and pepper-sync, unlike the
+`leekwallet-signer` commits.
+
+Limits: mainnet has no NU8 height yet. The ZIP 219 Sapling rule is not
+included, so a send to a Sapling address is not refused up front. `zingo-cli`
+keeps the older LeekWallet SDK pin, so NU8 over its QR link is not expected to
+work. No NU8 transaction has been signed on a board with this branch yet.
+
+Zingo's own move to NU8 is
+[PR #3330](https://github.com/zingolabs/zingolib/pull/3330).
+
 ## LeekWallet signer branch (this fork)
 
 The `leekwallet-signer` branch is Dorian's
