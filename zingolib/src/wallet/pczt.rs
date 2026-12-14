@@ -339,26 +339,30 @@ mod tests {
         assert_eq!(software_signer_round_trip(funded_wallet(20)), BranchId::Nu7);
     }
 
-    /// The same round trip on either side of testnet's NU8 activation: a
+    /// The same round trip on either side of each network's NU8 activation: a
     /// signer that gets the branch ID wrong signs a sighash the network
     /// refuses.
     #[test]
-    fn testnet_pczts_take_the_nu8_branch_from_its_activation() {
-        use zcash_protocol::consensus::{NetworkUpgrade, Parameters, TEST_NETWORK};
+    fn pczts_take_the_nu8_branch_from_its_activation() {
+        use crate::config::ChainType;
 
-        let activation = u32::from(
-            TEST_NETWORK
-                .activation_height(NetworkUpgrade::Nu8)
-                .expect("testnet schedules NU8"),
-        );
-        for (tip, branch) in [
-            (activation - 2, BranchId::Nu7),
-            (activation - 1, BranchId::Nu8),
-            (activation + 1_000, BranchId::Nu8),
+        for (chain, activation) in [
+            (ChainType::Testnet, 4_726_000),
+            (ChainType::Mainnet, 3_685_000),
         ] {
-            let mut wallet = funded_wallet(tip);
-            wallet.chain_type = crate::config::ChainType::Testnet;
-            assert_eq!(software_signer_round_trip(wallet), branch, "tip {tip}");
+            for (tip, branch) in [
+                (activation - 2, BranchId::Nu7),
+                (activation - 1, BranchId::Nu8),
+                (activation + 1_000, BranchId::Nu8),
+            ] {
+                let mut wallet = funded_wallet(tip);
+                wallet.chain_type = chain;
+                assert_eq!(
+                    software_signer_round_trip(wallet),
+                    branch,
+                    "{chain:?} at tip {tip}"
+                );
+            }
         }
     }
 
@@ -376,6 +380,7 @@ mod tests {
         use zcash_keys::keys::UnifiedSpendingKey;
         use zcash_protocol::consensus::BlockHeight;
 
+        let fixture_chain = funded_wallet(20).chain_type();
         let derivation = wallet_derivation(&wallet);
         wallet
             .account_derivations
@@ -394,9 +399,9 @@ mod tests {
         let view = signer_view(&authoritative);
 
         let seed = wallet.mnemonic().unwrap().to_seed("");
-        let spending_key =
-            UnifiedSpendingKey::from_seed(&wallet.chain_type(), &seed, AccountId::ZERO)
-                .expect("the fixture seed derives a spending key");
+        // The fixture's keys are regtest's, whatever chain the test moves it to.
+        let spending_key = UnifiedSpendingKey::from_seed(&fixture_chain, &seed, AccountId::ZERO)
+            .expect("the fixture seed derives a spending key");
         let ask = SpendAuthorizingKey::from(spending_key.orchard());
         let unsigned = |actions: &[pczt::orchard::Action]| {
             actions

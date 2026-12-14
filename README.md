@@ -1,7 +1,8 @@
-## NU8 on testnet (the `leekwallet-nu8` branch)
+## NU8 (the `leekwallet-nu8-mainnet` branch)
 
-`leekwallet-nu8` is `leekwallet-signer`, described below, plus NU8 for testnet.
-It is a test build: testnet only, not audited, not released by Zingo Labs.
+`leekwallet-nu8-mainnet` is `leekwallet-signer`, described below, plus NU8 on
+testnet (block 4,726,000) and mainnet (block 3,685,000, about 2026-12-17 03:30
+UTC). Not audited, not released by Zingo Labs: small amounts only.
 
 - `6223c739a` takes the librustzcash releases from zcashlabs'
   `nu8-branch-id-0.31-pczt` branch (the NU8 branch ID `0x42e13092`, active on
@@ -11,10 +12,16 @@ It is a test build: testnet only, not audited, not released by Zingo Labs.
   read. Adapted from [PR #3322](https://github.com/zingolabs/zingolib/pull/3322)
   by @distractedm1nd.
 
-These two commits do change zingolib and pepper-sync, unlike the
+- The commit after them adds the mainnet height: the librustzcash patch is now
+  our `nu8-mainnet-0.31-pczt`, which is zcashlabs' branch plus one commit with
+  the height ZIP 280 sets (as in
+  [librustzcash #3627](https://github.com/zcash/librustzcash/pull/3627)). The
+  same test signs on both sides of the mainnet activation.
+
+These commits do change zingolib and pepper-sync, unlike the
 `leekwallet-signer` commits.
 
-Limits: mainnet has no NU8 height yet. The ZIP 219 Sapling rule is not
+Limits: the ZIP 219 Sapling rule is not
 included, so a send to a Sapling address is not refused up front. `zingo-cli`
 keeps the older LeekWallet SDK pin, so NU8 over its QR link is not expected to
 work. No NU8 transaction has been signed on a board with this branch yet.
