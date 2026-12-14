@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inputs. A signer must support every pool the transaction uses, Sapling
   included; the app knows the recipient it chose and should explain a
   signer's pool limits itself.
+- NU8 on testnet, active from block 4,726,000: transactions and PCZTs take the
+  NU8 branch ID. The librustzcash crates are patched to zcashlabs'
+  `nu8-branch-id-0.31-pczt` until a release carries it.
 - `LightClient::is_online` reports whether the client's `NetworkAccess`
   holds a live `indexer`, the one posture question.
 - `LightClient::connected_indexer_uri` reports the URI of the indexer the
